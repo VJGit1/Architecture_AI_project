@@ -345,7 +345,7 @@ class SpatialConstraintSolver {
    * Computes global Neuro-Symbolic Multi-Objective Energy for a full floorplan candidate
    * Lower energy = better architectural layout
    */
-  _evaluateGlobalObjective(placedBoxes, bubbleGraph) {
+  _evaluateGlobalObjective(placedBoxes, bubbleGraph, compactnessOnly = false) {
     const minX = Math.min(...placedBoxes.map(b => b.minX));
     const maxX = Math.max(...placedBoxes.map(b => b.maxX));
     const minZ = Math.min(...placedBoxes.map(b => b.minZ));
@@ -410,7 +410,7 @@ class SpatialConstraintSolver {
     const totalEnergy = compactnessEnergy + attractionPenalty + repulsionPenalty + daylightPenalty - (sharedWallPerimeter * 0.6);
 
     return {
-      totalEnergy: Number(totalEnergy.toFixed(3)),
+      totalEnergy: Number((compactnessOnly ? compactnessEnergy : totalEnergy).toFixed(3)),
       compactnessRatio: Number(compactnessRatio.toFixed(3)),
       satisfiedAttractions,
       totalAttractions: bubbleGraph.attractions.length,
@@ -421,7 +421,7 @@ class SpatialConstraintSolver {
   /**
    * Solve room positions using Simulated Annealing over Topological Slicing Permutations
    * @param {Array} roomRequests Array of { name, type, targetArea | (width, length), solarPreference, privacyLevel }
-   * @param {Object} options { bubbleGraph, saIterations }
+   * @param {Object} options { bubbleGraph, saIterations, preserveRoomDimensions, compactnessOnly }
    */
   solve(roomRequests, options = {}) {
     if (!roomRequests || roomRequests.length === 0) {
@@ -464,7 +464,7 @@ class SpatialConstraintSolver {
     let currentOrder = [...initialBoxes];
     let currentAspects = new Array(initialBoxes.length).fill(1.0);
     let currentBoxes = this._packCandidateGenome(currentOrder, currentAspects, bubbleGraph);
-    let currentEval = this._evaluateGlobalObjective(currentBoxes, bubbleGraph);
+    let currentEval = this._evaluateGlobalObjective(currentBoxes, bubbleGraph, options.compactnessOnly);
 
     let bestBoxes = currentBoxes.map(b => b.clone());
     let bestEval = { ...currentEval };
@@ -494,7 +494,7 @@ class SpatialConstraintSolver {
           const tmp = candidateOrder[idxA];
           candidateOrder[idxA] = candidateOrder[idxB];
           candidateOrder[idxB] = tmp;
-        } else {
+        } else if (!options.preserveRoomDimensions) {
           // Mutation operator 2: Perturb room aspect ratio within architectural limits [0.88, 1.14]
           const mIdx = Math.floor(nextRand() * candidateAspects.length);
           const choices = [0.88, 0.94, 1.0, 1.06, 1.12];
@@ -502,7 +502,7 @@ class SpatialConstraintSolver {
         }
 
         const candidateBoxes = this._packCandidateGenome(candidateOrder, candidateAspects, bubbleGraph);
-        const candidateEval = this._evaluateGlobalObjective(candidateBoxes, bubbleGraph);
+        const candidateEval = this._evaluateGlobalObjective(candidateBoxes, bubbleGraph, options.compactnessOnly);
 
         const deltaE = candidateEval.totalEnergy - currentEval.totalEnergy;
         if (deltaE < 0 || Math.exp(-deltaE / Math.max(0.05, temp)) > nextRand()) {

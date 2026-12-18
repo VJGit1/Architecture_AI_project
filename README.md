@@ -1,4 +1,17 @@
-# Room fit
+# Plan Study
+
+Plan Study compares two schematic layouts from the same editable room program. One run weights requested adjacencies and separations. The other weighs compactness without those preferences, so you can see which relationships each scheme actually satisfies.
+
+```bash
+npm install
+npm start
+```
+
+Open http://localhost:3000. Start with the sample brief, then change a room size or a relationship and compare again. Both plans use the same scale and report room area, the area of the bounding rectangle, and measured shared wall lengths. The diagrams are conceptual room blocks. They leave doors, structure, circulation, and code review to later design stages.
+
+The comparison runs the repo's simulated annealing solver with room dimensions held fixed. Each request is self-contained and works without Neo4j or an LLM key. The earlier Three.js shopper demo remains available at [`/room-fit.html`](public/room-fit.html).
+
+## Room fit archive
 
 Describe a room you already have. Room fit fills it with pieces from **Harbor & Co.**, a fictional catalog, that fit the walls, clear the door, face the TV, and stay under budget. A later message can swap one piece. The rest of the room stays put.
 

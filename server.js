@@ -13,6 +13,7 @@ const { llmProvider } = require('./src/ai/llmProvider');
 const { precedentRag } = require('./src/ai/precedentRag');
 const catalogStore = require('./src/catalog/catalogStore');
 const roomAgent = require('./src/shopper/roomAgent');
+const { compareSchemes } = require('./src/agent/schematicStudio');
 
 const app = express();
 const port = process.env.PORT || 3000;
@@ -21,6 +22,16 @@ const benchmarkSuite = new ArchitecturalBenchmarkSuite();
 app.use(cors());
 app.use(express.json({ limit: '15mb' }));
 app.use(express.static('public'));
+
+app.post('/api/studio/compare', (req, res) => {
+  try {
+    res.json({ schemes: compareSchemes(req.body || {}) });
+  } catch (err) {
+    if (err.status === 400) return res.status(400).json({ error: err.message });
+    console.error('Could not compare schemes:', err);
+    res.status(500).json({ error: 'Could not compare schemes. Try again.' });
+  }
+});
 
 // --- HEALTH & AI ENGINE STATUS ---
 app.get('/api/status', async (req, res) => {
@@ -309,7 +320,7 @@ app.post('/api/clear', async (req, res) => {
 
 // Start Server & Probe Neo4j
 app.listen(port, async () => {
-  console.log(`Room fit studio running at http://localhost:${port}`);
+  console.log(`Plan Study running at http://localhost:${port}`);
   await db.checkConnection();
   try {
     const seed = await catalogStore.seedCatalog();
