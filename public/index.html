@@ -350,10 +350,12 @@
     <script type="module">
         import * as THREE from 'three';
         import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+        import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
         const SESSION_KEY = 'roomfit.session';
         const WALL_HEIGHT = 0.6;
         const WALL_THICKNESS = 0.2;
+        const FLOOR_Y = 0.001;
         const M_TO_IN = 39.3701;
         const M_TO_FT = 3.28084;
         const COMPASS = { back: 'North', front: 'South', left: 'West', right: 'East' };
@@ -465,6 +467,54 @@
             return mesh;
         }
 
+        function furniturePart(w, h, d, mat, x, bottom, z, radius = 0.018) {
+            const mesh = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 2, radius), mat);
+            mesh.position.set(x, bottom + h / 2, z);
+            mesh.castShadow = true;
+            mesh.receiveShadow = true;
+            return mesh;
+        }
+
+        function buildSeat(g, w, h, d, type, fabric, wood) {
+            const sectional = type === 'sectional';
+            const arm = Math.min(0.17, w * 0.15);
+            const back = Math.min(0.18, d * 0.22);
+            const mainDepth = sectional ? Math.min(0.98, d) : d;
+            const backEdge = -d / 2;
+            const mainFront = backEdge + mainDepth;
+            const feet = 0.075;
+            const deck = 0.19;
+            const seatHeight = 0.44;
+            const armHeight = Math.min(h - 0.07, 0.61);
+            const cushionStart = backEdge + back;
+            const cushionWidth = w - 2 * arm;
+            const cushions = type === 'chair' ? 1 : w >= 2.2 ? 3 : 2;
+            const part = (...args) => g.add(furniturePart(...args));
+
+            part(w, deck - feet, mainDepth, fabric, 0, feet, backEdge + mainDepth / 2, 0.035);
+            part(w, h - feet, back, fabric, 0, feet, backEdge + back / 2, 0.04);
+            for (const side of [-1, 1]) {
+                part(arm, armHeight - deck, mainDepth, fabric, side * (w - arm) / 2, deck, backEdge + mainDepth / 2, 0.045);
+                for (const z of [backEdge + 0.09, mainFront - 0.09]) {
+                    part(0.052, feet, 0.052, wood, side * (w / 2 - 0.09), 0, z, 0.005);
+                }
+            }
+
+            const bay = cushionWidth / cushions;
+            for (let i = 0; i < cushions; i++) {
+                const x = -cushionWidth / 2 + bay * (i + 0.5);
+                const hasChaise = sectional && i === cushions - 1;
+                const front = hasChaise ? d / 2 : mainFront;
+                if (hasChaise) {
+                    const extension = front - mainFront;
+                    part(bay, deck - feet, extension, fabric, x, feet, mainFront + extension / 2, 0.025);
+                    part(0.052, feet, 0.052, wood, x, 0, front - 0.09, 0.005);
+                }
+                part(bay - 0.012, seatHeight - deck, front - cushionStart, fabric, x, deck, (front + cushionStart) / 2, 0.055);
+                part(bay - 0.016, h - seatHeight - 0.02, 0.14, fabric, x, seatHeight, cushionStart + 0.07, 0.044);
+            }
+        }
+
         // Catalog blocks at the SKU's real width (x), depth (z), and height. Local +z is the front.
         function buildPiece(item) {
             const g = new THREE.Group();
@@ -476,21 +526,7 @@
             const wood = material(pal.wood, 0.7);
 
             if (item.type === 'sofa' || item.type === 'sectional' || item.type === 'chair') {
-                const arm = Math.min(0.16, w * 0.09);
-                const back = Math.min(0.22, d * 0.24);
-                const mainDepth = item.type === 'sectional' ? Math.min(0.98, d) : d;
-                const z0 = -d / 2;
-                g.add(block(w, h, back, fabric, 0, h / 2, z0 + back / 2));
-                g.add(block(w - 2 * arm, 0.42, mainDepth - back, fabric, 0, 0.21, z0 + back + (mainDepth - back) / 2));
-                g.add(block(arm, 0.62, mainDepth, fabric, -w / 2 + arm / 2, 0.31, z0 + mainDepth / 2));
-                if (item.type === 'sectional') {
-                    const chaiseW = Math.min(0.95, w * 0.36);
-                    const chaiseD = d - mainDepth;
-                    g.add(block(chaiseW, 0.42, chaiseD, fabric, w / 2 - arm - chaiseW / 2, 0.21, z0 + mainDepth + chaiseD / 2));
-                    g.add(block(arm, 0.62, d, fabric, w / 2 - arm / 2, 0.31, 0));
-                } else {
-                    g.add(block(arm, 0.62, mainDepth, fabric, w / 2 - arm / 2, 0.31, z0 + mainDepth / 2));
-                }
+                buildSeat(g, w, h, d, item.type, fabric, wood);
             } else if (item.type === 'coffee_table') {
                 const round = /round/i.test(item.name || '');
                 if (round) {
@@ -503,31 +539,38 @@
                     base.castShadow = true;
                     g.add(base);
                 } else {
-                    g.add(block(w, 0.05, d, wood, 0, h - 0.025, 0));
+                    g.add(furniturePart(w, 0.05, d, wood, 0, h - 0.05, 0));
                     const leg = 0.05;
                     [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([sx, sz]) => {
                         g.add(block(leg, h - 0.05, leg, wood, sx * (w / 2 - 0.05), (h - 0.05) / 2, sz * (d / 2 - 0.05)));
                     });
                 }
             } else if (item.type === 'media') {
-                g.add(block(w, h, d, wood, 0, h / 2, 0));
+                g.add(furniturePart(w, h, d, wood, 0, 0, 0));
                 const tvW = Math.min(w * 0.85, 1.65);
-                g.add(block(tvW, tvW * 0.56, 0.04, material(0x3a3936, 0.45), 0, h + 0.08 + tvW * 0.28, -d / 2 + 0.08));
+                const tvZ = -d / 2 + 0.1;
+                const frame = material(0x242422, 0.6);
+                g.add(furniturePart(tvW * 0.38, 0.014, 0.16, frame, 0, h, tvZ, 0.006));
+                g.add(furniturePart(0.065, 0.085, 0.035, frame, 0, h + 0.014, tvZ, 0.006));
+                g.add(furniturePart(tvW, tvW * 0.56, 0.04, frame, 0, h + 0.08, tvZ, 0.008));
+                g.add(furniturePart(tvW - 0.025, tvW * 0.56 - 0.025, 0.004, material(0x343c40, 0.4),
+                    0, h + 0.0925, tvZ + 0.021, 0.002));
             } else if (item.type === 'rug') {
                 g.add(block(w, 0.012, d, material(pal.rug, 1), 0, 0.006, 0, false));
             } else if (item.type === 'bed') {
-                g.add(block(w, 0.3, d, wood, 0, 0.15, 0));
-                g.add(block(w - 0.06, 0.24, d - 0.14, material(0xf3f0ea), 0, 0.42, 0.04));
-                g.add(block(w, h, 0.08, fabric, 0, h / 2, -d / 2 + 0.04));
+                g.add(furniturePart(w, 0.3, d, wood, 0, 0, 0));
+                g.add(furniturePart(w - 0.06, 0.24, d - 0.14, material(0xf3f0ea), 0, 0.3, 0.04, 0.05));
+                g.add(furniturePart(w, h, 0.08, fabric, 0, 0, -d / 2 + 0.04));
                 const pw = Math.min(0.62, (w - 0.2) / 2);
-                [-1, 1].forEach(s => g.add(block(pw, 0.12, 0.38, material(0xfbfaf8), s * (pw / 2 + 0.04), 0.6, -d / 2 + 0.32)));
+                const pillow = material(0xfbfaf8);
+                [-1, 1].forEach(s => g.add(furniturePart(pw, 0.12, 0.38, pillow, s * (pw / 2 + 0.04), 0.54, -d / 2 + 0.32, 0.05)));
             } else if (item.type === 'nightstand') {
-                g.add(block(w, h, d, wood, 0, h / 2, 0));
+                g.add(furniturePart(w, h, d, wood, 0, 0, 0));
             } else {
                 g.add(block(w, h, d, material(0xd9d4cc), 0, h / 2, 0));
             }
 
-            g.position.set(item.x || 0, 0, item.z || 0);
+            g.position.set(item.x || 0, FLOOR_Y, item.z || 0);
             g.rotation.y = item.rotationY || 0;
             g.userData = { slot: item.slot, name: item.name, width: w, depth: d, height: h };
             return g;
@@ -548,7 +591,7 @@
             const floorMat = material(0xdccdb6, 0.85);
             const floor = new THREE.Mesh(new THREE.PlaneGeometry(room.width, room.length), floorMat);
             floor.rotation.x = -Math.PI / 2;
-            floor.position.set(room.x, 0.001, room.z);
+            floor.position.set(room.x, FLOOR_Y, room.z);
             floor.receiveShadow = true;
             roomGroup.add(floor);
 
